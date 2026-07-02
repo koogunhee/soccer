@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 북중미 월드컵 시뮬레이터</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Noto Sans KR', sans-serif; 
+            background: radial-gradient(circle at center, #15803d 0%, #064e3b 100%);
+            min-height: 100vh;
+            background-attachment: fixed;
+        }
+        .scoreboard-font { font-family: 'Orbitron', sans-serif; }
+        
+        .stadium-panel { 
+            background: rgba(17, 24, 39, 0.95); 
+            border: 4px solid #374151;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+        
+        .score-board {
+            background: #000;
+            border: 2px solid #fbbf24;
+            color: #fbbf24;
+            box-shadow: inset 0 0 10px rgba(251, 191, 36, 0.3);
+            text-shadow: 0 0 8px rgba(251, 191, 36, 0.5);
+        }
+
+        .host-badge { 
+            background: linear-gradient(135deg, #fbbf24, #d97706); 
+            color: #000; 
+            font-size: 0.6rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: 900;
+            letter-spacing: 0.05em;
+        }
+        
+        .field-texture {
+            background-image: linear-gradient(0deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+            background-size: 100% 60px;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center py-10 px-4 text-white field-texture">
+
+    <header class="text-center mb-8">
+        <h1 class="text-4xl md:text-5xl font-black text-yellow-400 scoreboard-font tracking-tighter uppercase drop-shadow-lg">
+            2026 FIFA World Cup
+        </h1>
+        <p class="text-emerald-100 mt-2 font-light">"캡처.JPG" 데이터 기반 토너먼트 시뮬레이션</p>
+    </header>
+
+    <main id="app" class="w-full max-w-3xl">
+        <div id="game-arena" class="stadium-panel w-full p-6 md:p-10 rounded-3xl min-h-[500px] flex flex-col items-center justify-center">
+            <div id="screen-content" class="w-full text-center">
+                <!-- Landing Screen -->
+                <div class="animate-in fade-in duration-700">
+                    <div class="text-7xl mb-6">🏆</div>
+                    <h2 class="text-3xl md:text-4xl font-black text-white mb-6 scoreboard-font">ROAD TO THE FINAL</h2>
+                    <p class="text-slate-300 mb-10 max-w-md mx-auto">"캡처.JPG" 데이터의 우승 확률 가중치와 개최국(미국, 캐나다, 멕시코) 어드밴티지가 반영된 16강 토너먼트입니다.</p>
+                    <button onclick="startTournament()" class="bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-black py-4 px-12 rounded-full text-xl shadow-xl transition-all hover:scale-105 active:scale-95">
+                        시뮬레이션 시작
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const countryFlags = {
+            "프랑스": "🇫🇷", "브라질": "🇧🇷", "잉글랜드": "🏴󠁧󠁢󠁥󠁮󠁧󠁿", "모로코": "🇲🇦",
+            "노르웨이": "🇳🇴", "멕시코": "🇲🇽", "벨기에": "🇧🇪", "미국": "🇺🇸",
+            "스위스": "🇨🇭", "네덜란드": "🇳🇱", "아르헨티나": "🇦🇷", "스페인": "🇪🇸",
+            "콜롬비아": "🇨🇴", "포르투갈": "🇵🇹", "캐나다": "🇨🇦", "이집트": "🇪🇬"
+        };
+
+        const initialTeams = [
+            { name: "프랑스", weight: 28.8, isHost: false },
+            { name: "브라질", weight: 9.7, isHost: false },
+            { name: "잉글랜드", weight: 8.4, isHost: false },
+            { name: "모로코", weight: 3.6, isHost: false },
+            { name: "노르웨이", weight: 3.0, isHost: false },
+            { name: "멕시코", weight: 2.8, isHost: true }, // Host
+            { name: "벨기에", weight: 2.4, isHost: false },
+            { name: "미국", weight: 2.3, isHost: true }, // Host
+            { name: "캐나다", weight: 0.8, isHost: true }, // Host
+            { name: "네덜란드", weight: 0.4, isHost: false },
+            { name: "아르헨티나", weight: 13.4, isHost: false },
+            { name: "스페인", weight: 11.1, isHost: false },
+            { name: "콜롬비아", weight: 2.9, isHost: false },
+            { name: "포르투갈", weight: 4.4, isHost: false },
+            { name: "스위스", weight: 1.8, isHost: false },
+            { name: "이집트", weight: 0.4, isHost: false }
+        ];
+
+        const stages = ["16강", "8강", "4강", "결승"];
+        let currentStageIndex = 0;
+        let currentParticipants = [...initialTeams];
+
+        function simulateMatch(teamA, teamB) {
+            // Host Advantage multiplier: 1.3x for hosts
+            let weightA = teamA.weight * (teamA.isHost ? 1.3 : 1.0);
+            let weightB = teamB.weight * (teamB.isHost ? 1.3 : 1.0);
+            
+            const probA = weightA / (weightA + weightB);
+            const winner = Math.random() < probA ? teamA : teamB;
+            
+            // Random scores reflecting realistic soccer scores
+            const winnerScore = Math.floor(Math.random() * 3) + 1; // 1-3 goals
+            const loserScore = Math.floor(Math.random() * (winnerScore > 1 ? winnerScore : 1));
+            
+            return {
+                winner,
+                loser: winner === teamA ? teamB : teamA,
+                scoreA: winner === teamA ? winnerScore : loserScore,
+                scoreB: winner === teamB ? winnerScore : loserScore,
+                teamA,
+                teamB
+            };
+        }
+
+        function renderStageScreen(title, results) {
+            const container = document.getElementById('screen-content');
+            
+            let html = `
+                <div class="mb-8">
+                    <span class="inline-block px-3 py-1 bg-yellow-500 text-black font-black text-xs tracking-widest rounded-full mb-3 scoreboard-font">MATCH DAY</span>
+                    <h2 class="text-4xl font-black text-white scoreboard-font uppercase tracking-tight">${title}</h2>
+                </div>
+                <div class="space-y-4 mb-8">
+                    ${results.map(r => `
+                        <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700 flex items-center justify-between shadow-lg">
+                            <div class="flex items-center gap-2 w-5/12 justify-end">
+                                <span class="font-bold text-white text-lg">${r.teamA.name} ${countryFlags[r.teamA.name] || '⚽'}</span>
+                                ${r.teamA.isHost ? '<span class="host-badge">HOST</span>' : ''}
+                            </div>
+                            <div class="score-board w-2/12 px-2 py-1 rounded font-black text-xl scoreboard-font mx-2">
+                                ${r.scoreA}:${r.scoreB}
+                            </div>
+                            <div class="flex items-center gap-2 w-5/12 justify-start">
+                                ${r.teamB.isHost ? '<span class="host-badge">HOST</span>' : ''}
+                                <span class="font-bold text-white text-lg">${countryFlags[r.teamB.name] || '⚽'} ${r.teamB.name}</span>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+                <button onclick="proceed()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-black py-4 rounded-xl shadow-lg transition-all transform hover:scale-[1.02] active:scale-[0.98] text-lg">
+                    ${currentStageIndex < stages.length - 1 ? `${stages[currentStageIndex + 1]} 진행하기` : '우승팀 확인하기'}
+                </button>
+            `;
+            container.innerHTML = html;
+        }
+
+        function startTournament() {
+            proceed();
+        }
+
+        function proceed() {
+            if (currentStageIndex >= stages.length) {
+                showChampion();
+                return;
+            }
+
+            const nextRoundTeams = [];
+            const results = [];
+            
+            // Simulate pairings for current stage
+            for (let i = 0; i < currentParticipants.length; i += 2) {
+                const res = simulateMatch(currentParticipants[i], currentParticipants[i+1]);
+                results.push(res);
+                nextRoundTeams.push(res.winner);
+            }
+
+            renderStageScreen(stages[currentStageIndex], results);
+            
+            currentParticipants = nextRoundTeams;
+            currentStageIndex++;
+        }
+
+        function showChampion() {
+            const container = document.getElementById('screen-content');
+            const champion = currentParticipants[0];
+            container.innerHTML = `
+                <div class="animate-bounce mb-6 text-8xl">🏆</div>
+                <h2 class="text-xl text-emerald-400 font-bold uppercase tracking-widest">2026 World Cup Champion</h2>
+                <div class="text-6xl font-black text-white my-6 scoreboard-font">
+                    ${countryFlags[champion.name]} ${champion.name}
+                </div>
+                <div class="bg-black/40 p-6 rounded-2xl border border-yellow-500/30 backdrop-blur-sm max-w-xs mx-auto">
+                    <p class="text-slate-300">데이터 기반 시뮬레이션 결과 2026 월드컵 우승팀이 결정되었습니다.</p>
+                </div>
+                <button onclick="location.reload()" class="mt-8 bg-slate-700 hover:bg-slate-600 py-3 px-8 rounded-full text-sm font-bold transition">다시 시뮬레이션</button>
+            `;
+        }
+    </script>
+</body>
+</html>
